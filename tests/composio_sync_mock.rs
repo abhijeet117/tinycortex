@@ -519,6 +519,30 @@ async fn notion_fetches_markdown_and_counts_both_requests() {
 }
 
 #[tokio::test]
+async fn notion_fetch_data_sends_fetch_type() {
+    let server = MockServer::start().await;
+    Mock::given(path("/tools/execute/NOTION_FETCH_DATA"))
+        .and(body_partial_json(
+            serde_json::json!({"arguments": {"fetch_type": "pages"}}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"successful": true, "data": {"results": [{"id": "page-1", "title": "Roadmap", "last_edited_time": "2026-03-01T00:00:00Z"}]}})))
+        .mount(&server).await;
+    Mock::given(path("/tools/execute/NOTION_GET_PAGE_MARKDOWN"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"successful": true, "data": {"markdown": "# Roadmap\n\nBody"}}),
+        ))
+        .mount(&server)
+        .await;
+    let (captures, context) = test_context();
+    let pipeline = NotionSyncPipeline::new(
+        ComposioClient::new(direct_config(server.uri(), "key")),
+        "notion-conn",
+    );
+    pipeline.tick(&test_config(), &context).await.unwrap();
+    assert_eq!(captures.documents.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn google_docs_fetches_plaintext_and_counts_both_requests() {
     let server = MockServer::start().await;
     Mock::given(path("/tools/execute/GOOGLEDOCS_SEARCH_DOCUMENTS"))
